@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Staff Checker</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f0f0f; color: #fff; text-align: center; margin: 0; padding: 0; }
+        h1 { margin: 24px 0 4px; font-size: 1.8em; }
+
+        .uptime-bar {
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 12px;
+            padding: 12px 20px; background: #141414; border-bottom: 1px solid #222;
+        }
+        .uptime-card {
+            background: #1e1e1e; border-radius: 8px; padding: 10px 18px;
+            border-left: 3px solid #444; min-width: 120px;
+        }
+        .uptime-card.ok   { border-color: #2ecc71; }
+        .uptime-card.warn { border-color: #f39c12; }
+        .uptime-card.bad  { border-color: #e74c3c; }
+        .uptime-label { font-size: 0.7em; color: #888; text-transform: uppercase; letter-spacing: 0.05em; }
+        .uptime-value { font-size: 1.05em; font-weight: bold; margin-top: 2px; }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; padding: 20px; }
+        .card { background: #1e1e1e; border-radius: 12px; padding: 20px; border-bottom: 5px solid #333; transition: 0.3s; }
+        .Online  { border-color: #2ecc71; box-shadow: 0 4px 15px rgba(46,204,113,0.2); }
+        .Vanished{ border-color: #9b59b6; box-shadow: 0 4px 15px rgba(155,89,182,0.2); }
+        .Offline { border-color: #e74c3c; opacity: 0.7; }
+        h3 { margin: 0; color: #fff; }
+        p  { color: #aaa; font-size: 0.9em; margin: 4px 0 8px; }
+        .status-badge { font-weight: bold; text-transform: uppercase; font-size: 0.8em; }
+        .last-updated { color: #555; font-size: 0.75em; margin: -8px 0 8px; }
+    </style>
+</head>
+<body>
+    <h1>Staff Checker</h1>
+    <p class="last-updated" id="last-updated">Loading...</p>
+
+    <div class="uptime-bar">
+        <div class="uptime-card" id="card-status"><div class="uptime-label">Status</div><div class="uptime-value" id="u-status">—</div></div>
+        <div class="uptime-card" id="card-uptime"><div class="uptime-label">Bot Uptime</div><div class="uptime-value" id="u-uptime">—</div></div>
+        <div class="uptime-card" id="card-discord"><div class="uptime-label">Discord</div><div class="uptime-value" id="u-discord">—</div></div>
+        <div class="uptime-card" id="card-mc"><div class="uptime-label">Minecraft</div><div class="uptime-value" id="u-mc">—</div></div>
+        <div class="uptime-card" id="card-mcsession"><div class="uptime-label">MC Session</div><div class="uptime-value" id="u-mcsession">—</div></div>
+        <div class="uptime-card" id="card-reconnects"><div class="uptime-label">Reconnects</div><div class="uptime-value" id="u-reconnects">—</div></div>
+    </div>
+
+    <div id="staff-grid" class="grid">Connecting to bot...</div>
+
+    <script>
+        function setCard(cardId, valueId, value, state) {
+            document.getElementById(valueId).textContent = value;
+            const card = document.getElementById(cardId);
+            card.className = 'uptime-card' + (state ? ' ' + state : '');
+        }
+
+        async function updateHealth() {
+            try {
+                const res = await fetch('/health');
+                const h = await res.json();
+                const ok = h.status === 'ok';
+                setCard('card-status',    'u-status',    ok ? '✅ Online' : '⚠️ Degraded', ok ? 'ok' : 'warn');
+                setCard('card-uptime',    'u-uptime',    h.uptime,   'ok');
+                setCard('card-discord',   'u-discord',   h.discord === 'connected' ? '🟢 Connected' : '🔴 Down', h.discord === 'connected' ? 'ok' : 'bad');
+                setCard('card-mc',        'u-mc',        h.minecraft === 'connected' ? '🟢 Connected' : '🔴 Down', h.minecraft === 'connected' ? 'ok' : 'bad');
+                setCard('card-mcsession', 'u-mcsession', h.mcUptime ?? '—', h.mcUptime ? 'ok' : 'warn');
+                setCard('card-reconnects','u-reconnects', h.reconnects ?? 0, h.reconnects > 2 ? 'warn' : 'ok');
+            } catch (e) {
+                setCard('card-status', 'u-status', '🔴 Offline', 'bad');
+            }
+        }
+
+        async function updateStatus() {
+            try {
+                const res = await fetch('/api/status');
+                const players = await res.json();
+                const grid = document.getElementById('staff-grid');
+                if (players.length === 0) {
+                    grid.innerHTML = "<h3 style='grid-column:1/-1'>Bot is connecting to server...</h3>";
+                } else {
+                    grid.innerHTML = players.map(p => `
+                        <div class="card ${p.status}">
+                            <h3>${p.name}</h3>
+                            <p>${p.rank}</p>
+                            <div class="status-badge">${p.status}</div>
+                        </div>
+                    `).join('');
+                }
+                document.getElementById('last-updated').textContent = 'Last updated: ' + new Date().toLocaleTimeString();
+            } catch (e) {
+                document.getElementById('staff-grid').innerHTML = "<h3>Bot Offline</h3>";
+            }
+        }
+
+        setInterval(() => { updateHealth(); updateStatus(); }, 3000);
+        updateHealth(); updateStatus();
+    </script>
+</body>
+</html>
